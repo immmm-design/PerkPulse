@@ -6,7 +6,10 @@ import type { ISODate } from './types'
 
 const never = () => () => {}
 
-/** The visitor's local date, or null in the prerendered page, which can't know it. */
-export function useToday(): ISODate | null {
-  return useSyncExternalStore(never, () => iso(new Date()), () => null)
+/**
+ * The visitor's local date. The server can't know it, so the first paint uses `serverDay`
+ * and the browser corrects it straight after.
+ */
+export function useToday(serverDay: ISODate): ISODate {
+  return useSyncExternalStore(never, () => iso(new Date()), () => serverDay)
 }

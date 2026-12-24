@@ -5,7 +5,7 @@ import { rankCards, rateLabel } from '@/lib/advisor'
 import { demoWallet } from '@/lib/demo'
 import { buildLedger, money } from '@/lib/ledger'
 import { useToday } from '@/lib/useToday'
-import type { Category } from '@/lib/types'
+import type { Category, ISODate } from '@/lib/types'
 import CardArt from '../CardArt'
 
 const PURCHASES: { label: string; text: string; category: Category; amount: number }[] = [
@@ -15,15 +15,15 @@ const PURCHASES: { label: string; text: string; category: Category; amount: numb
   { label: 'Filling up', text: 'gas station', category: 'gas', amount: 55 },
 ]
 
-export default function TryAdvisor() {
-  const today = useToday()
+export default function TryAdvisor({ serverDay }: { serverDay: ISODate }) {
+  const today = useToday(serverDay)
   const [index, setIndex] = useState(0)
   const purchase = PURCHASES[index]
-  const wallet = useMemo(() => (today ? demoWallet(today) : null), [today])
-  const ledger = useMemo(() => (wallet && today ? buildLedger(wallet, today) : null), [wallet, today])
-  const best = wallet && ledger ? rankCards({
+  const wallet = useMemo(() => demoWallet(today), [today])
+  const ledger = useMemo(() => buildLedger(wallet, today), [wallet, today])
+  const best = rankCards({
     ...purchase, lines: ledger.lines, settings: wallet.settings, pointValue: 1, cardIds: ledger.cards.map(c => c.card.id),
-  })[0] : null
+  })[0]
 
   return (
     <div className="grid items-center gap-x-14 gap-y-7 md:grid-cols-[1fr_1.1fr]">

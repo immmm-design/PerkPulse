@@ -115,6 +115,17 @@ test('starting over and leaving the demo', async ({ page }) => {
   await expect(page).toHaveURL('/')
 })
 
+test.describe('before any script runs', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('the landing page already shows the timeline and a card pick', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByText(/\$\d+ to use by/)).toBeVisible()
+    await expect(page.getByText('Uber Cash').first()).toBeVisible()
+    await expect(page.getByText(/^Use (Amex|Sapphire|Blue|Freedom)/)).toBeVisible()
+  })
+})
+
 test.describe('without the service worker', () => {
   // Playwright can't block requests the service worker makes.
   test.use({ serviceWorkers: 'block' })

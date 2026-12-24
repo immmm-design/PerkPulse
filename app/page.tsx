@@ -5,7 +5,12 @@ import CardStack from '@/components/landing/CardStack'
 import SecurityPaper from '@/components/SecurityPaper'
 import SiteShell, { DemoLink } from '@/components/SiteShell'
 
+// Rebuilt hourly, so the date drawn into the page stays current.
+export const revalidate = 3600
+
 export default function LandingPage() {
+  const serverDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
+
   return (
     <SiteShell>
       <section className="relative bg-mint">
@@ -23,12 +28,12 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="page-pad relative -mt-32" aria-label="Sample wallet timeline"><HeroTimeline /></section>
+      <section className="page-pad relative -mt-32" aria-label="Sample wallet timeline"><HeroTimeline serverDay={serverDay} /></section>
 
       <section className="page-pad py-20 sm:py-24" aria-labelledby="try">
         <h2 id="try" className="title max-w-[22ch]">Ask it at the checkout</h2>
         <p className="mb-9 mt-3 max-w-[58ch] text-[17px] text-ink-soft">The best card isn’t always the one with the highest rate. If a credit is about to lapse, using it usually beats a few extra points.</p>
-        <TryAdvisor />
+        <TryAdvisor serverDay={serverDay} />
       </section>
 
       <section className="bg-mint" aria-labelledby="resets">

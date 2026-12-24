@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import BillingButton from '@/components/BillingButton'
 import Plan from '@/components/Plan'
+import { accountsEnabled } from '@/lib/env'
 import { hasAccess } from '@/lib/membership'
 import { getSubscription } from '@/lib/subscription'
 import { getViewer } from '@/lib/viewer'
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: 'Subscribe' }
 export default async function UpgradePage() {
   const viewer = await getViewer()
   if (!viewer) redirect('/login')
+  if (!accountsEnabled) redirect('/pricing')
   const sub = viewer.mode === 'account' ? await getSubscription(viewer.id) : null
   if (sub?.subscription_status === 'active') redirect('/billing')
   const locked = viewer.mode === 'account' && !hasAccess(sub, new Date())

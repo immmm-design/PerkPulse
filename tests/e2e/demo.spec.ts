@@ -115,7 +115,40 @@ test('starting over and leaving the demo', async ({ page }) => {
   await expect(page).toHaveURL('/')
 })
 
-for (const path of ['/', '/dashboard', '/benefits', '/reminders', '/advisor', '/cards', '/parser', '/account', '/upgrade', '/pricing', '/login', '/privacy', '/terms']) {
+test.describe('without the service worker', () => {
+  // Playwright can't block requests the service worker makes.
+  test.use({ serviceWorkers: 'block' })
+
+  test('“Try again” recovers when a page’s script fails to download', async ({ page }) => {
+    let broken = true
+    let blocked = 0
+    await page.route('**/_next/static/**/*.js', async route => {
+      const response = await route.fetch()
+      if (broken && (await response.text()).includes('where it stands this period')) {
+        blocked++
+        return route.abort()
+      }
+      return route.fulfill({ response })
+    })
+    await openDemo(page)
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Credits' }).click()
+    await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
+    expect(blocked).toBeGreaterThan(0)
+    broken = false
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('heading', { name: 'Credits', level: 1 })).toBeVisible()
+  })
+})
+
+test('with accounts off, the site doesn’t advertise a plan', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Pricing' })).toHaveCount(0)
+  await page.goto('/pricing')
+  await expect(page.getByRole('heading', { name: 'The demo is free' })).toBeVisible()
+  await expect(page.getByText('$1.99')).toHaveCount(0)
+})
+
+for (const path of ['/', '/dashboard', '/benefits', '/reminders', '/advisor', '/cards', '/parser', '/account', '/pricing', '/login', '/privacy', '/terms']) {
   test(`${path} is accessible, fits the screen and logs no errors`, async ({ page }) => {
     const errors: string[] = []
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })

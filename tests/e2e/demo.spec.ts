@@ -130,16 +130,15 @@ test.describe('without the service worker', () => {
   // Playwright can't block requests the service worker makes.
   test.use({ serviceWorkers: 'block' })
 
-  test('“Try again” recovers when a page’s script fails to download', async ({ page }) => {
+  test('“Try again” recovers when a page’s script fails to download', async ({ page, request }) => {
     let broken = true
     let blocked = 0
     await page.route('**/_next/static/**/*.js', async route => {
-      const response = await route.fetch()
-      if (broken && (await response.text()).includes('where it stands this period')) {
-        blocked++
-        return route.abort()
-      }
-      return route.fulfill({ response })
+      if (!broken) return route.continue()
+      const source = await (await request.get(route.request().url())).text()
+      if (!source.includes('where it stands this period')) return route.continue()
+      blocked++
+      return route.abort()
     })
     await openDemo(page)
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Credits' }).click()

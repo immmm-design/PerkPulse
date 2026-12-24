@@ -1,45 +1,29 @@
+import 'server-only'
+import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
+import { cookies } from 'next/headers'
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
 
-// Server-only admin client — uses service role key, bypasses RLS
-// Never import this in client components
-export function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) {
-    throw new Error('Supabase admin env vars not set (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)')
-  }
-  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
+/** Acts as the signed-in user. Row Level Security applies. */
+export async function getSupabaseServer() {
+  const store = await cookies()
+  return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookies: {
+      getAll: () => store.getAll(),
+      setAll: toSet => {
+        try {
+          for (const { name, value, options } of toSet) store.set(name, value, options)
+        } catch {
+          // Server Components can't write cookies. proxy.ts refreshes the session instead.
+        }
+      },
+    },
+  })
 }
 
-// Server-side user helper — reads authenticated user from cookie session
-// Works in Server Components and Route Handlers
-export async function getServerUser() {
-  try {
-    const { createServerClient } = await import('@supabase/ssr')
-    const { cookies }            = await import('next/headers')
-    const cookieStore = cookies()
-
-    const url     = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-
-    if (!url || !anonKey) return null
-
-    const supabase = createServerClient(url, anonKey, {
-      cookies: {
-        getAll() { return cookieStore.getAll() },
-        setAll(toSet) {
-          try {
-            toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
-          } catch {
-            // Headers already sent — ignore
-          }
-        },
-      },
-    })
-
-    const { data: { user } } = await supabase.auth.getUser()
-    return user ?? null
-  } catch {
-    return null
-  }
+/** Bypasses Row Level Security. Only for billing records and account deletion. */
+export function getSupabaseAdmin() {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!SUPABASE_URL || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set')
+  return createClient(SUPABASE_URL, key, { auth: { autoRefreshToken: false, persistSession: false } })
 }

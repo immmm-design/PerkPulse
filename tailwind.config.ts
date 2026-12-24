@@ -1,30 +1,27 @@
 import type { Config } from 'tailwindcss'
 
+/**
+ * The palette comes from cheque paper: pale mint stock, deep green ink, and a red stamp.
+ * `green` and `stamp` always mean used and expiring. Don't use them for decoration.
+ */
 const config: Config = {
-  content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
-    './app/**/*.{js,ts,jsx,tsx,mdx}',
-    './lib/**/*.{js,ts,jsx,tsx,mdx}',
-  ],
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
   theme: {
+    colors: {
+      transparent: 'transparent',
+      current: 'currentColor',
+      white: '#FFFFFF',
+      paper: '#F3F7F3',
+      mint: { DEFAULT: '#CDE8D9', deep: '#9CCBB3', pale: '#E3F1E9' },
+      ink: { DEFAULT: '#0F2A21', soft: '#48625A' },
+      rule: '#D3DFD7',
+      green: { DEFAULT: '#0E7A55', dark: '#0A5E41' },
+      stamp: { DEFAULT: '#C8371B', dark: '#A32A12', pale: '#FBE8E3' },
+    },
     extend: {
-      fontFamily: {
-        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
-      },
-      boxShadow: {
-        card:     '0 1px 3px 0 rgba(0,0,0,0.06), 0 1px 2px -1px rgba(0,0,0,0.04)',
-        'card-md':'0 4px 12px -2px rgba(0,0,0,0.08), 0 2px 6px -3px rgba(0,0,0,0.05)',
-        wallet:   '0 8px 32px -8px rgba(0,0,0,0.24), 0 4px 16px -4px rgba(0,0,0,0.12)',
-      },
-      animation: {
-        progress: 'progress-in 0.6s ease-out both',
-      },
-      keyframes: {
-        'progress-in': {
-          from: { width: '0%' },
-        },
-      },
+      fontFamily: { sans: ['var(--font-archivo)', 'Arial', 'sans-serif'] },
+      maxWidth: { page: '1160px' },
+      borderRadius: { panel: '14px' },
     },
   },
   plugins: [],

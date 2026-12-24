@@ -1,148 +1,100 @@
+/** Calendar date in the user's own time zone, `yyyy-MM-dd`. Never a UTC timestamp. */
+export type ISODate = string
+
+export type Category =
+  | 'dining' | 'groceries' | 'flights' | 'hotels' | 'transit' | 'gas'
+  | 'streaming' | 'drugstores' | 'entertainment' | 'online' | 'home' | 'other'
+
+/**
+ * How often a credit resets.
+ * `annual` follows the calendar year, `anniversary` follows the card's renewal month,
+ * `once` runs to a fixed end date, and `ongoing` never expires.
+ */
+export type Cadence =
+  | 'monthly' | 'quarterly' | 'semiannual' | 'annual' | 'anniversary' | 'once' | 'ongoing'
+
+export type Theme =
+  | 'dining' | 'rides' | 'travel' | 'subscriptions' | 'tickets' | 'shopping' | 'wellness' | 'task' | 'other'
+
+export interface EarnRate {
+  category: Category
+  rate: number
+  /** Shown whenever this rate is quoted, e.g. "Booked through Chase Travel". */
+  condition?: string
+}
+
+export interface CardArtSpec {
+  base: string
+  line: string
+  text: string
+  pattern: 'rosette' | 'waves' | 'weave'
+  petals: number
+  depth: number
+  x: number
+  y: number
+}
+
 export interface Card {
-  card_id: string
+  id: string
   issuer: string
-  card_name: string
-  annual_fee: number
-  reward_notes: string
-  card_type?: string
-  reward_summary?: string
-  source_url?: string
-  source_checked_at?: string
-  requires_user_settings?: boolean
+  name: string
+  short: string
+  fee: number
+  earn: { unit: 'points' | 'cash'; base: number; baseNote?: string; rates: EarnRate[]; footnote?: string }
+  /** Cards where the owner picks their own bonus category. */
+  choice?: { rate: number; options: { value: string; label: string; categories: Category[] }[] }
+  art: CardArtSpec
+  /** Month the fee, credits and rates were last checked against a published source. */
+  checked?: string
 }
 
 export interface Benefit {
-  benefit_id: string
-  card_id: string
-  benefit_name: string
-  benefit_type: 'statement_credit' | 'merchant_offer' | 'reward_multiplier' | 'subscription_credit' | 'category_optimization' | 'other'
-  value_amount: string
-  frequency: 'monthly' | 'semiannual' | 'annual' | 'quarterly' | 'offer_based' | 'one_time' | 'unknown'
-  reset_rule: string
-  deadline_type: string
-  merchant_restriction: string
-  requires_enrollment: boolean
-  source_type: string
-  notes: string
-  custom_deadline?: string
-  requires_user_setting?: boolean
-  user_setting_key?: string
-  source_url?: string
-  source_checked_at?: string
+  id: string
+  cardId: string
+  name: string
+  /** `credit` has a dollar value, `task` is something to do each period, `offers` is a rotating list. */
+  kind: 'credit' | 'task' | 'offers'
+  amount: number | null
+  /** Extra value in one calendar month (1-12). */
+  bonus?: { month: number; amount: number }
+  cadence: Cadence
+  startsOn?: ISODate
+  endsOn?: ISODate
+  where: string
+  enroll: boolean
+  theme: Theme
+  note: string
+  /** Lower-case words that identify the merchant in free text. */
+  merchants?: string[]
+  categories?: Category[]
+  custom?: boolean
 }
 
 export interface UserCard {
-  user_card_id: string
-  card_id: string
+  id: string
+  cardId: string
   nickname?: string
   active: boolean
-  added_at: string
+  addedAt: ISODate
 }
 
 export interface UsageEntry {
-  usage_id: string
-  benefit_id: string
-  card_id: string
-  usage_date: string
-  amount_used: number
-  user_note?: string
-}
-
-export interface OfferUpdate {
-  update_id: string
-  issuer: string
-  card_name: string
-  title: string
-  description: string
-  deadline: string
-  requires_enrollment: boolean
-  status: 'active' | 'expired'
-}
-
-export interface PurchaseCategory {
-  category: string
-  preferred_card_id: string
-  reason: string
-}
-
-export type BenefitStatusType = 'unused' | 'partially_used' | 'used' | 'missed' | 'expiring_soon'
-
-export interface BenefitStatus {
-  benefit_id: string
-  status: BenefitStatusType
-  used_amount: number
-  remaining_value: number | null
-  deadline: string
-  days_left: number
-}
-
-export interface Reminder {
-  reminder_id: string
-  benefit_id: string
-  benefit_name: string
-  card_name: string
-  reminder_date: string
-  message: string
-  urgency: 'high' | 'medium' | 'low'
-  days_until: number
-}
-
-export interface ActionPlan {
-  monthly_summary: string
-  priority_actions: Array<{
-    action: string
-    benefit_id: string
-    estimated_value: string
-    urgency: 'high' | 'medium' | 'low'
-    reason: string
-  }>
-  missed_value_warning: string
-  safe_disclaimer: string
-}
-
-export interface ParsedBenefit {
-  issuer: string
-  card_name: string
-  benefit_name: string
-  benefit_type: string
-  value_amount: string
-  frequency: string
-  reset_rule: string
-  deadline: string | null
-  merchant_restriction: string
-  requires_enrollment: boolean
-  plain_english: string
-  risk_flags: string[]
-  confidence: 'high' | 'medium' | 'low'
-}
-
-export interface CardSettingsMap {
-  [card_id: string]: Record<string, string>
-}
-
-export interface CardSettingOption {
-  value: string
-  label: string
-}
-
-export interface CardSettingDefinition {
-  card_id: string
-  setting_key: string
-  label: string
-  description: string
-  type: 'select' | 'boolean' | 'text'
-  required: boolean
-  options?: CardSettingOption[]
-  reminder_text?: string
-}
-
-export interface AuthUser {
   id: string
-  email: string
+  benefitId: string
+  cardId: string
+  date: ISODate
+  amount: number
+  note?: string
 }
 
-export interface Bank {
-  name: string
-  issuer_key: string
-  gradient: string
+/** cardId -> key -> value. Keys in use: `renewal_month` (1-12) and `selected_category`. */
+export type CardSettings = Record<string, Record<string, string>>
+
+export interface WalletData {
+  cards: UserCard[]
+  usage: UsageEntry[]
+  settings: CardSettings
+  custom: Benefit[]
 }
+
+export const EMPTY_WALLET: WalletData = { cards: [], usage: [], settings: {}, custom: [] }

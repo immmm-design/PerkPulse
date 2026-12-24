@@ -4,3 +4,6 @@ node_modules/
 .next/
 perk_pulse.db
 *.tsbuildinfo
+next-env.d.ts
+test-results/
+playwright-report/

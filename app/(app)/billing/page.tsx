@@ -1,58 +1,53 @@
-'use client'
-
-import { useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
-import SubscriptionCard from '@/components/SubscriptionCard'
+import type { Metadata } from 'next'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import BillingButton from '@/components/BillingButton'
+import WaitForPayment from '@/components/WaitForPayment'
+import { hasAccess, trialDaysLeft, type SubscriptionRecord } from '@/lib/membership'
+import { getSubscription } from '@/lib/subscription'
+import { getViewer } from '@/lib/viewer'
 
-function BillingContent() {
-  const params  = useSearchParams()
-  const success = params.get('checkout') === 'success'
+export const metadata: Metadata = { title: 'Billing' }
 
-  return (
-    <div className="max-w-lg mx-auto py-8 space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Billing</h1>
-        <p className="text-sm text-slate-500 mt-1">Manage your PerkPulse AI subscription.</p>
-      </div>
+const date = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : 'soon'
 
-      {success && (
-        <div className="flex items-start gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 mt-0.5">
-            <polyline points="20 6 9 17 4 12"/>
-          </svg>
-          <div>
-            <p className="text-sm font-semibold text-emerald-800">Subscription activated!</p>
-            <p className="text-xs text-emerald-700 mt-0.5">Welcome to PerkPulse AI premium. All features are now unlocked.</p>
-          </div>
-        </div>
-      )}
-
-      <SubscriptionCard />
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-card p-5">
-        <h2 className="text-sm font-bold text-slate-900 mb-3">About your subscription</h2>
-        <div className="space-y-2 text-xs text-slate-500 leading-relaxed">
-          <p>Your subscription is managed through Stripe. Use the Manage Billing button to update payment methods, view invoices, or cancel.</p>
-          <p>If you cancel, you keep access until the end of your current billing period.</p>
-          <p>Payments are processed securely by Stripe. PerkPulse AI never stores your payment details.</p>
-        </div>
-      </div>
-
-      <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="15 18 9 12 15 6"/>
-        </svg>
-        Back to dashboard
-      </Link>
-    </div>
-  )
+function describe(sub: SubscriptionRecord | null, now: Date): [string, string] {
+  switch (sub?.subscription_status) {
+    case 'active': return sub.cancel_at_period_end
+      ? ['Canceled', `You have access until ${date(sub.current_period_end)}.`]
+      : ['Active', `$1.99 a month. Renews ${date(sub.current_period_end)}.`]
+    case 'trialing': {
+      const days = trialDaysLeft(sub, now)
+      return days > 0 ? ['Free trial', `${days === 1 ? '1 day' : `${days} days`} left. It ends ${date(sub.trial_end)} and won’t charge you.`] : ['Trial ended', 'Subscribe to open your wallet again.']
+    }
+    case 'past_due': return ['Payment failed', 'Update your card to keep access.']
+    case 'canceled': return hasAccess(sub, now) ? ['Canceled', `You have access until ${date(sub.current_period_end)}.`] : ['Ended', 'Subscribe to open your wallet again.']
+    default: return ['No subscription', 'Subscribe to open your wallet.']
+  }
 }
 
-export default function BillingPage() {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ checkout?: string }> }) {
+  const viewer = await getViewer()
+  if (!viewer) redirect('/login')
+  if (viewer.mode === 'demo') redirect('/upgrade')
+
+  const now = new Date()
+  const sub = await getSubscription(viewer.id)
+  const [title, detail] = describe(sub, now)
+  const paid = sub?.subscription_status === 'active'
+  const justPaid = (await searchParams).checkout === 'success'
+
   return (
-    <Suspense fallback={<div className="flex items-center justify-center py-24"><div className="w-8 h-8 border-[3px] border-slate-200 border-t-blue-600 rounded-full animate-spin" /></div>}>
-      <BillingContent />
-    </Suspense>
+    <div className="page-pad max-w-[720px] py-8">
+      <h1 className="title">Billing</h1>
+      <div className="panel mt-6 p-5 sm:p-7">
+        <h2 className="heading">{title}</h2>
+        <p className="mb-5 mt-1 text-[17px] text-ink-soft">{detail}</p>
+        {paid || sub?.subscription_status === 'past_due'
+          ? <BillingButton to="portal">Manage in Stripe</BillingButton>
+          : !justPaid && <Link href="/upgrade" className="btn btn-ink">See the plan</Link>}
+        {justPaid && (paid ? <p role="status" className="mt-4 rounded-lg bg-mint-pale p-4">Payment received. Thank you!</p> : <WaitForPayment />)}
+      </div>
+    </div>
   )
 }

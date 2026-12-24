@@ -4,53 +4,75 @@
 
 @layer base {
   html {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
-    /* Prevent text size adjustment on mobile orientation change */
+    color-scheme: light;
     -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 88px;
   }
-
   body {
-    @apply bg-slate-50 text-slate-900;
-    /* iOS safe area support */
-    padding-top: env(safe-area-inset-top);
+    @apply flex min-h-dvh flex-col bg-paper font-sans text-ink antialiased;
+    font-size: 16px;
+    line-height: 1.5;
+    overflow-x: clip;
   }
-
-  /* Thin custom scrollbar */
-  ::-webkit-scrollbar { width: 5px; height: 5px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
-
-  /* Better tap highlight on mobile */
   * { -webkit-tap-highlight-color: transparent; }
-
-  /* Minimum touch target size */
-  button, a, [role="button"] { min-height: 44px; }
+  h1, h2, h3 { @apply font-semibold; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 2px solid theme('colors.ink.DEFAULT'); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: theme('colors.mint.deep'); }
 }
 
 @layer components {
-  /* Prose styles for marketing/legal pages */
-  .prose h1 { @apply text-3xl font-bold text-slate-900 mb-4 mt-0; }
-  .prose h2 { @apply text-xl font-bold text-slate-900 mt-10 mb-3; }
-  .prose p  { @apply text-slate-600 leading-relaxed mb-4; }
-  .prose ul { @apply list-disc list-inside space-y-1.5 mb-4 text-slate-600; }
-  .prose li { @apply leading-relaxed; }
-  .prose strong { @apply text-slate-900 font-semibold; }
-}
+  /* Archivo's width axis: money and headings run wide, dates and small labels run narrow. */
+  .wide   { font-stretch: 116%; letter-spacing: -0.015em; }
+  .narrow { font-stretch: 86%; }
+  .num    { font-variant-numeric: tabular-nums; }
 
-@layer utilities {
-  .scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+  .page-pad {
+    @apply mx-auto w-full max-w-page;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
-  .scrollbar-hide::-webkit-scrollbar { display: none; }
+  @media (min-width: 640px) { .page-pad { padding-inline: 28px; } }
 
-  /* Tabular numbers for financial data */
-  .num { font-variant-numeric: tabular-nums; }
+  .title   { @apply wide text-[26px] leading-tight sm:text-[32px]; }
+  .heading { @apply wide text-[20px] leading-snug; }
 
-  /* iOS safe area utilities */
-  .safe-area-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
-  .safe-area-top    { padding-top:    env(safe-area-inset-top); }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold transition-colors;
+    white-space: nowrap;
+  }
+  .btn:disabled { @apply cursor-not-allowed opacity-50; }
+  .btn-ink    { @apply bg-ink text-white hover:bg-[#1D4437]; }
+  .btn-line   { @apply border border-ink/25 bg-white text-ink hover:border-ink; }
+  .btn-quiet  { @apply px-2 text-ink-soft underline decoration-ink/25 underline-offset-4 hover:text-ink hover:decoration-ink; }
+  .btn-danger { @apply bg-stamp text-white hover:bg-stamp-dark; }
+
+  .panel { @apply rounded-panel border border-rule bg-white; }
+  .field { @apply min-h-[44px] w-full rounded-lg border border-ink/30 bg-white px-3 text-[16px] text-ink placeholder:text-ink-soft/80 hover:border-ink/60; }
+  select.field {
+    @apply appearance-none pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%230F2A21' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+  }
+  .label { @apply mb-1.5 block text-[14px] font-medium; }
+  .link  { @apply underline decoration-ink/30 underline-offset-4 hover:decoration-ink; }
+
+  /* A lapsed credit: a voided stub. Texture as well as colour, so it reads without colour vision. */
+  .hatch { background: repeating-linear-gradient(135deg, #F7D5CC 0 3px, #FFF6F3 3px 7px); }
+
+  .legal h1 { @apply title mb-2; }
+  .legal h2 { @apply heading mb-2 mt-10; }
+  .legal p, .legal ul { @apply mb-4 max-w-[68ch] text-ink-soft; }
+  .legal ul { @apply list-disc space-y-1.5 pl-5; }
+  .legal strong { @apply font-semibold text-ink; }
 }
+
+/* The timeline inks itself in from the left, once. */
+@media (prefers-reduced-motion: no-preference) {
+  .ink-in { animation: ink-in 900ms cubic-bezier(0.3, 0, 0.1, 1) both; }
+  @keyframes ink-in { from { clip-path: inset(-20px 100% -20px -4px); } to { clip-path: inset(-20px -4px -20px -4px); } }
+  .toast-in { animation: toast-in 180ms ease-out; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+}
+
+dialog::backdrop { background: rgb(15 42 33 / 0.55); }

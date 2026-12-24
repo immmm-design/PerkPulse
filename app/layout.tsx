@@ -1,42 +1,30 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter } from 'next/font/google'
+import { Archivo } from 'next/font/google'
+import type { ReactNode } from 'react'
+import PWARegister from '@/components/PWARegister'
+import { siteUrl } from '@/lib/env'
 import './globals.css'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo', display: 'swap' })
+
+const description = 'See every statement credit on your credit cards, what it’s worth, and the day it expires. No card numbers and no bank login.'
 
 export const metadata: Metadata = {
-  title: 'PerkPulse AI — Credit Card Benefit Tracker',
-  description: 'Track your credit card benefits, get reminders, and maximize your monthly perks without entering sensitive data.',
-  manifest: '/manifest.json',
-  appleWebApp: {
-    capable:        true,
-    statusBarStyle: 'black-translucent',
-    title:          'PerkPulse',
-  },
-  icons: {
-    icon:  '/icons/icon-192.png',
-    apple: '/icons/apple-touch-icon.png',
-  },
+  metadataBase: new URL(siteUrl()),
+  title: { default: 'PerkPulse: use your card credits before they expire', template: '%s · PerkPulse' },
+  description,
+  applicationName: 'PerkPulse',
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'PerkPulse' },
+  openGraph: { type: 'website', siteName: 'PerkPulse', title: 'Use your card credits before they expire', description },
+  twitter: { card: 'summary_large_image' },
 }
 
-export const viewport: Viewport = {
-  width:               'device-width',
-  initialScale:        1,
-  maximumScale:        1,
-  themeColor:          '#0f172a',
-}
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0F2A21' }
 
-import PWARegister from '@/components/PWARegister'
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
-      <head>
-        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-      </head>
-      <body className="font-sans antialiased bg-slate-50 text-slate-900">
+    <html lang="en" className={archivo.variable}>
+      <body>
         {children}
         <PWARegister />
       </body>

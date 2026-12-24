@@ -1,127 +1,63 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import 'server-only'
+import { currentOf, fromStripe, hasAccess, TRIAL_DAYS, type SubscriptionRecord } from './membership'
+import { getStripe } from './stripe'
 import { getSupabaseAdmin } from './supabaseServer'
 
-export type SubscriptionStatus =
-  | 'trialing'
-  | 'active'
-  | 'past_due'
-  | 'canceled'
-  | 'unpaid'
-  | 'incomplete'
-  | 'expired'
+const TABLE = 'subscriptions'
 
-export interface SubscriptionRecord {
-  user_id:                string
-  stripe_customer_id:     string | null
-  stripe_subscription_id: string | null
-  subscription_status:    SubscriptionStatus
-  trial_start:            string
-  trial_end:              string
-  current_period_start:   string | null
-  current_period_end:     string | null
-  cancel_at_period_end:   boolean
-  created_at:             string
-  updated_at:             string
-}
-
-export async function getUserSubscription(userId: string): Promise<SubscriptionRecord | null> {
+export async function getSubscription(userId: string): Promise<SubscriptionRecord | null> {
   const db = getSupabaseAdmin()
-  const { data } = await db
-    .from('subscriptions')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle()
-
+  const { data, error } = await db.from(TABLE).select('*').eq('user_id', userId).maybeSingle()
+  if (error) throw new Error(`Could not read the subscription: ${error.message}`)
   if (data) return data as SubscriptionRecord
 
-  // Auto-create a trial row if missing (defensive — handles users who signed up before the trigger was added)
-  const trialStart = new Date()
-  const trialEnd   = new Date(trialStart.getTime() + 30 * 86_400_000)
-  const { data: created } = await db
-    .from('subscriptions')
-    .insert({
-      user_id:             userId,
-      subscription_status: 'trialing',
-      trial_start:         trialStart.toISOString(),
-      trial_end:           trialEnd.toISOString(),
-    })
-    .select()
-    .single()
-
-  return (created as SubscriptionRecord) ?? null
+  // The signup trigger normally creates this row. Cover accounts that predate it.
+  const start = new Date()
+  const { data: created, error: insertError } = await db.from(TABLE).upsert({
+    user_id: userId,
+    subscription_status: 'trialing',
+    trial_start: start.toISOString(),
+    trial_end: new Date(start.getTime() + TRIAL_DAYS * 86_400_000).toISOString(),
+  }, { onConflict: 'user_id', ignoreDuplicates: true }).select().maybeSingle()
+  if (insertError) throw new Error(`Could not start the trial: ${insertError.message}`)
+  return created as SubscriptionRecord | null
 }
 
-export async function isUserPremium(userId: string): Promise<boolean> {
-  const sub = await getUserSubscription(userId)
-  if (!sub) return false
-
-  const now = new Date()
-
-  if (sub.subscription_status === 'trialing') {
-    return new Date(sub.trial_end) > now
-  }
-
-  if (sub.subscription_status === 'active') return true
-
-  // Canceled but still within paid period
-  if (sub.subscription_status === 'canceled' && sub.current_period_end) {
-    return new Date(sub.current_period_end) > now
-  }
-
-  return false
+export async function userHasAccess(userId: string): Promise<boolean> {
+  return hasAccess(await getSubscription(userId), new Date())
 }
 
-export async function getTrialDaysRemaining(userId: string): Promise<number> {
-  const sub = await getUserSubscription(userId)
-  if (!sub || sub.subscription_status !== 'trialing') return 0
-  const ms = new Date(sub.trial_end).getTime() - Date.now()
-  return Math.max(0, Math.ceil(ms / 86_400_000))
-}
+/**
+ * Copies a customer's subscription from Stripe into our table.
+ * Events can arrive late or out of order, and a returning customer has more than one subscription,
+ * so this uses the event only as a nudge and reads the current state from Stripe.
+ * Throws on failure so the webhook returns 500 and Stripe retries.
+ */
+export async function syncSubscription(subscriptionId: string): Promise<void> {
+  const stripe = getStripe()
+  const changed = await stripe.subscriptions.retrieve(subscriptionId)
+  const customerId = typeof changed.customer === 'string' ? changed.customer : changed.customer.id
+  const all = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 })
+  const sub = currentOf(all.data) ?? changed
+  const userId = sub.metadata.supabase_user_id
+  const update = { ...fromStripe(sub), stripe_customer_id: customerId, updated_at: new Date().toISOString() }
 
-export async function syncStripeSubscriptionToSupabase(
-  stripeCustomerId: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  stripeSub: any
-): Promise<void> {
-  const db = getSupabaseAdmin()
-
-  // Find the user by stripe_customer_id
-  const { data: existing } = await db
-    .from('subscriptions')
-    .select('user_id')
-    .eq('stripe_customer_id', stripeCustomerId)
-    .single()
-
-  if (!existing) return
-
-  await db
-    .from('subscriptions')
-    .update({
-      stripe_subscription_id: stripeSub.id,
-      subscription_status:    stripeSub.status as SubscriptionStatus,
-      current_period_start:   new Date(stripeSub.current_period_start * 1000).toISOString(),
-      current_period_end:     new Date(stripeSub.current_period_end   * 1000).toISOString(),
-      cancel_at_period_end:   stripeSub.cancel_at_period_end ?? false,
-      updated_at:             new Date().toISOString(),
-    })
-    .eq('user_id', existing.user_id)
+  const query = getSupabaseAdmin().from(TABLE).update(update)
+  const { data, error } = await (userId ? query.eq('user_id', userId) : query.eq('stripe_customer_id', customerId)).select('user_id')
+  if (error) throw new Error(`Could not save subscription ${subscriptionId}: ${error.message}`)
+  if (!data.length) console.warn(`No account matches Stripe subscription ${subscriptionId}`)
 }
 
 export async function ensureStripeCustomer(userId: string, email: string): Promise<string> {
-  const db  = getSupabaseAdmin()
-  const sub = await getUserSubscription(userId)
+  const existing = await getSubscription(userId)
+  if (existing?.stripe_customer_id) return existing.stripe_customer_id
 
-  if (sub?.stripe_customer_id) return sub.stripe_customer_id
-
-  // Create a new Stripe customer
-  const { getStripe } = await import('./stripe')
-  const stripe = getStripe()
-  const customer = await stripe.customers.create({ email, metadata: { supabase_user_id: userId } })
-
-  await db
-    .from('subscriptions')
-    .update({ stripe_customer_id: customer.id, updated_at: new Date().toISOString() })
-    .eq('user_id', userId)
-
+  const customer = await getStripe().customers.create(
+    { email, metadata: { supabase_user_id: userId } },
+    { idempotencyKey: `customer-${userId}` },
+  )
+  const { error } = await getSupabaseAdmin().from(TABLE)
+    .update({ stripe_customer_id: customer.id, updated_at: new Date().toISOString() }).eq('user_id', userId)
+  if (error) throw new Error(`Could not save the Stripe customer: ${error.message}`)
   return customer.id
 }

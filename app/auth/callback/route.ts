@@ -1,35 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { NextResponse, type NextRequest } from 'next/server'
+import { accountsEnabled, DEMO_COOKIE } from '@/lib/env'
+import { safePath } from '@/lib/membership'
+import { getSupabaseServer } from '@/lib/supabaseServer'
 
-// Handles the Supabase email magic link callback
-// User clicks the link → Supabase redirects here with a `code` param → we exchange for a session
+/** Magic links land here with a one-time code, which we trade for a session. */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams, origin } = request.nextUrl
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
 
-  if (code) {
-    const cookieStore = cookies()
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() { return cookieStore.getAll() },
-          setAll(toSet) {
-            try { toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options)) } catch {}
-          },
-        },
-      }
-    )
-
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+  if (code && accountsEnabled) {
+    const { error } = await (await getSupabaseServer()).auth.exchangeCodeForSession(code)
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`)
+      const response = NextResponse.redirect(new URL(safePath(searchParams.get('next')), origin))
+      response.cookies.delete(DEMO_COOKIE)
+      return response
     }
+    console.error('Magic link exchange failed:', error.message)
   }
-
-  // On error, send to login with error flag
-  return NextResponse.redirect(`${origin}/login?error=auth_failed`)
+  return NextResponse.redirect(new URL('/login?error=link', origin))
 }

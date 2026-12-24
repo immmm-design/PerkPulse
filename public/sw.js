@@ -1,46 +1,42 @@
-// PerkPulse AI Service Worker
-// Caches app shell for offline/installable PWA experience
-
-const CACHE_NAME = 'perkpulse-v1'
-
-// Shell resources to pre-cache
-const SHELL = [
-  '/',
-  '/dashboard',
-  '/manifest.json',
-]
+/**
+ * Makes the app installable and gives it an offline page.
+ * Pages and data always come from the network, so nobody sees a stale balance or another account's page.
+ * Only build files are cached: their names change with every release, so a cached copy is never out of date.
+ */
+const CACHE = 'perkpulse-v3'
+const OFFLINE = '/offline.html'
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())
-  )
+  event.waitUntil(caches.open(CACHE).then(cache => cache.add(OFFLINE)).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(() => self.clients.claim()),
   )
 })
+
+async function buildFile(request) {
+  const cached = await caches.match(request)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.ok) {
+    const cache = await caches.open(CACHE)
+    await cache.put(request, response.clone())
+  }
+  return response
+}
 
 self.addEventListener('fetch', event => {
   const { request } = event
   const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
-  // Skip non-GET, non-same-origin, and API requests
-  if (request.method !== 'GET') return
-  if (url.origin !== self.location.origin) return
-  if (url.pathname.startsWith('/api/')) return
-
-  // Network-first strategy for navigation, cache-first for assets
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(() => caches.match('/dashboard') ?? caches.match('/'))
-    )
-  } else {
-    event.respondWith(
-      caches.match(request).then(cached => cached ?? fetch(request))
-    )
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE)))
+  } else if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(buildFile(request))
   }
 })

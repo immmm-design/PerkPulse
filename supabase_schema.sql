@@ -1,6 +1,6 @@
--- PerkPulse AI — Full Supabase Schema
+-- PerkPulse: full Supabase schema
 -- Run this in the Supabase SQL editor (Project → SQL Editor → New Query)
--- Safe to run multiple times (uses IF NOT EXISTS)
+-- Safe to run again at any time: it only adds what is missing and never drops data.
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- SUBSCRIPTIONS TABLE
@@ -23,6 +23,7 @@ create table if not exists subscriptions (
 alter table subscriptions enable row level security;
 
 -- Users can read their own subscription; only service role can write (via webhook)
+drop policy if exists "Users can view own subscription" on subscriptions;
 create policy "Users can view own subscription"
   on subscriptions for select
   using (auth.uid() = user_id);
@@ -61,6 +62,7 @@ create table if not exists user_cards (
 
 alter table user_cards enable row level security;
 
+drop policy if exists "Users can manage their own cards" on user_cards;
 create policy "Users can manage their own cards"
   on user_cards for all
   using  (auth.uid() = user_id)
@@ -82,6 +84,7 @@ create table if not exists usage_log (
 
 alter table usage_log enable row level security;
 
+drop policy if exists "Users can manage their own usage log" on usage_log;
 create policy "Users can manage their own usage log"
   on usage_log for all
   using  (auth.uid() = user_id)
@@ -102,31 +105,29 @@ create table if not exists card_settings (
 
 alter table card_settings enable row level security;
 
+drop policy if exists "Users can manage their own card settings" on card_settings;
 create policy "Users can manage their own card settings"
   on card_settings for all
   using  (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
 -- ────────────────────────────────────────────────────────────────────────────
--- OFFER UPDATES TABLE
+-- CUSTOM BENEFITS TABLE
+-- Credits the user added themselves, from the parser or by hand
 -- ────────────────────────────────────────────────────────────────────────────
-create table if not exists offer_updates (
-  update_id           text        primary key,
-  user_id             uuid        not null references auth.users(id) on delete cascade,
-  issuer              text        not null,
-  card_name           text        not null,
-  title               text        not null,
-  description         text        not null,
-  deadline            text        not null,
-  requires_enrollment boolean     not null default false,
-  status              text        not null default 'active',
-  created_at          timestamptz not null default now()
+create table if not exists custom_benefits (
+  benefit_id  text        primary key,
+  user_id     uuid        not null references auth.users(id) on delete cascade,
+  card_id     text        not null,
+  data        jsonb       not null,
+  created_at  timestamptz not null default now()
 );
 
-alter table offer_updates enable row level security;
+alter table custom_benefits enable row level security;
 
-create policy "Users can manage their own offer updates"
-  on offer_updates for all
+drop policy if exists "Users can manage their own custom benefits" on custom_benefits;
+create policy "Users can manage their own custom benefits"
+  on custom_benefits for all
   using  (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
@@ -138,3 +139,4 @@ create index if not exists idx_usage_log_user_id     on usage_log(user_id);
 create index if not exists idx_usage_log_benefit_id  on usage_log(benefit_id);
 create index if not exists idx_card_settings_user_id on card_settings(user_id);
 create index if not exists idx_subscriptions_stripe  on subscriptions(stripe_customer_id);
+create index if not exists idx_custom_benefits_user_id on custom_benefits(user_id);
